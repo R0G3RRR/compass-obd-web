@@ -1,9 +1,32 @@
 // A página não expõe um terminal. Apenas estas consultas podem sair pela serial.
-export const allowed = new Set(['ATI','ATD','ATE0','ATL0','ATH1','ATTP7','ATTP6','ATCAF1','ATCFC1','ATDP','ATRV','0100','010C','010D','0105','0142','03','07','0A'])
-export function frames(raw) {
+export const allowed = new Set(['ATI','ATD','ATE0','ATL0','ATH1','ATM0','ATDPN','0101','020200','020C00','020D00','020500',...Array.from({length:10},(_,i)=>'ATTP'+i),'ATCAF1','ATCFC1','ATDP','ATRV','0100','010C','010D','0105','0142','03','07','0A'])
+export const protocols=['Automático','J1850 PWM','J1850 VPW','ISO 9141-2','ISO 14230-4 KWP (lento)','ISO 14230-4 KWP (rápido)','CAN 11 bits · 500 kbit/s','CAN 29 bits · 500 kbit/s','CAN 11 bits · 250 kbit/s','CAN 29 bits · 250 kbit/s']
+export function detectProtocol(dpn,raw){
+  const match=dpn.trim().toUpperCase().match(/^A?([1-9])$/)
+  if(match)return Number(match[1])
+  // Só inferimos a família. A taxa não consta na resposta.
+  if(frames(raw).length)return 0
+  throw Error('Protocolo não identificado. Selecione o protocolo manualmente em Configurar conexão.')
+}
+export function frames(raw,protocol=0) {
   const out=[], pending=new Map()
   for (let line of raw.toUpperCase().split(/[\r\n]+/)) {
     line=line.replace(/\s/g,'').replace(/^SEARCHING\.+/,'')
+    if(protocol>0 && protocol<=5){
+      // ATH1 apresenta três bytes de cabeçalho e um byte final de verificação.
+      if(!/^(?:[0-9A-F]{2}){6,12}$/.test(line))continue
+      const bytes=line.match(/../g).map(h=>parseInt(h,16))
+      if(protocol>=3 && (bytes.slice(0,-1).reduce((a,b)=>a+b,0)&255)!==bytes.at(-1))continue
+      if(protocol<=3 && bytes[1]!==0x6B)continue
+      if(protocol>=4 && bytes[1]!==0xF1)continue
+      let start=3
+      if(protocol>=4){
+        const size=(bytes[0]&63)||bytes[start++]
+        if(size!==bytes.length-start-1)continue
+      }
+      out.push({id:line.slice(4,6),b:bytes.slice(start,-1)})
+      continue
+    }
     const match=line.match(/^(18DAF1[0-9A-F]{2}|7E[89A-F])((?:[0-9A-F]{2}){2,8})$/)
     if (!match) continue
     const [,id,data]=match, [pci,...b]=data.match(/../g).map(x=>parseInt(x,16))
@@ -26,8 +49,8 @@ export function frames(raw) {
   }
   return out
 }
-export function pid(raw,code){
-  const replies=frames(raw).filter(({b})=>b[0]===65 && b[1]===code)
+export function pid(raw,code,protocol=0){
+  const replies=frames(raw,protocol).filter(({b})=>b[0]===65 && b[1]===code)
   const msg=replies.find(x=>['18DAF110','7E8'].includes(x.id))??replies[0]
   if(!msg)return null
   const [,,a,b]=msg.b
@@ -41,14 +64,22 @@ export function pid(raw,code){
     default:return null
   }
 }
-export function faults(raw,service){
+export function dtc(a,b){
+  return 'PCBU'[a>>6]+((a&63)*256+b).toString(16).padStart(4,'0').toUpperCase()
+}
+export function monitors(raw,protocol=0){
+  return frames(raw,protocol).filter(({b})=>b.length===6 && b[0]===65 && b[1]===1).map(({id,b})=>({id,mil:!!(b[2]&128),count:b[2]&127}))
+}
+export function faults(raw,service,protocol=0){
   const result=[]
-  for(const {id,b} of frames(raw)){
-    if(b[0]!==service+64 || b.length<2 || b.length!==2+2*b[1])continue
+  for(const {id,b} of frames(raw,protocol)){
+    if(b[0]!==service+64)continue
+    const legacy=protocol>0 && protocol<=5
+    if(legacy ? b.length!==7 : b.length<2 || b.length!==2+2*b[1])continue
     const codes=[]
-    for(let i=2;i<b.length;i+=2){
+    for(let i=legacy?1:2;i<b.length;i+=2){
       if(!b[i]&&!b[i+1])continue
-      codes.push('PCBU'[b[i]>>6]+((b[i]&63)*256+b[i+1]).toString(16).padStart(4,'0').toUpperCase())
+      codes.push(dtc(b[i],b[i+1]))
     }
     result.push({id,codes})
   }

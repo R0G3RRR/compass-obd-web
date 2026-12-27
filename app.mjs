@@ -1,4 +1,5 @@
-import {Elm,frames,pid,faults} from './obd.mjs'
+import {card,total} from './guide.mjs?v=2'
+import {Elm,frames,pid,faults,protocols,detectProtocol,monitors,dtc} from './obd.mjs?v=2'
 const $=id=>document.getElementById(id)
 const sensors=[
  ['Rotação','rpm','010C','M3 18a10 10 0 1 1 18 0M12 14l5-6M6 12h1m5-7v2m5 5h1'],
@@ -6,9 +7,9 @@ const sensors=[
  ['Arrefecimento','°C','0105','M10 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M13 17v-7M4 6h2m-2 5h2'],
  ['Tensão','V','0142','M3 7h18v12H3zM6 4h3m6 0h3M6 13h4m5 0h3m-1.5-2v4']
 ]
-const legend={P0299:'Pressão do turbo abaixo da esperada.',P0300:'Falhas de combustão aleatórias ou em vários cilindros.',P0101:'Sinal do medidor de massa de ar fora da faixa esperada.',P0118:'Sinal alto do sensor de temperatura do líquido de arrefecimento.',P0401:'Fluxo insuficiente na recirculação de gases (EGR).',P2002:'Eficiência do filtro de partículas abaixo do limite.',P0562:'Tensão baixa no sistema elétrico.',P0420:'Eficiência do catalisador abaixo do limite.',P0087:'Pressão baixa na linha de combustível.',P0191:'Sinal de pressão do combustível fora da faixa esperada.',P0171:'Mistura pobre no banco 1.',P0128:'Temperatura do líquido abaixo da esperada para a válvula termostática.'}
 const modes=[['03','Registrados'],['07','Pendentes'],['0A','Permanentes']]
 const logs=[]
+let lastReport=''
 let current,number=0
 function log(cmd,text){
   logs.push(cmd+' → '+(text||'sem resposta'))
@@ -53,11 +54,12 @@ async function connect(type){
     alertText('Web Serial indisponível. Abra no Chrome atualizado pelo link HTTPS ou teste a demonstração.')
     return
   }
-  const s=current={type,paused:false,scanning:false,ready:false}
+  const s=current={type,protocol:7,paused:false,scanning:false,ready:false}
   lock(true)
   $('settings').open=false
   $('pause').textContent='Pausar leituras'
   $('result').replaceChildren()
+  lastReport=''
   logs.length=0
   log('Sessão',type+' · '+new Date().toLocaleString('pt-BR'))
   try{
@@ -73,20 +75,23 @@ async function connect(type){
       await elm.open(bt?38400:Number($('rate').value))
       const id=await elm.ask('ATI')
       if(!/ELM327|ELM 327|OBDII|OBDLink|STN\d/i.test(id))throw Error('Adaptador não reconhecido. Confira a porta e a velocidade USB.')
-      const protocol=$('protocol').value
-      for(const cmd of ['ATD','ATE0','ATL0','ATH1','ATTP'+protocol,'ATCAF1','ATCFC1']){
+      const chosen=Number($('protocol').value)
+      for(const cmd of ['ATD','ATE0','ATL0','ATH1','ATM0','ATTP'+chosen,'ATCAF1','ATCFC1']){
         const response=await elm.ask(cmd)
-        if(!/\bOK\b/i.test(response))throw Error('O adaptador recusou '+cmd+'. Veja o registro de comunicação.')
+        if(!/\bOK\b/i.test(response) && !['ATM0','ATCAF1','ATCFC1'].includes(cmd))throw Error('O adaptador recusou '+cmd+'. Veja o registro de comunicação.')
       }
-      const first=await elm.ask('0100',10000)
-      let addr=pid(first,0)
+      const first=await elm.ask('0100',chosen?12000:45000)
+      const protocol=s.protocol=chosen||detectProtocol(await elm.ask('ATDPN'),first)
+      let addr=pid(first,0,protocol)
       if(!addr){
-        const test=await elm.ask('010C',7000)
-        if(pid(test,12)!=null)addr=frames(test).find(x=>x.b[0]===65&&x.b[1]===12)?.id
+        const test=await elm.ask('010C',10000)
+        if(pid(test,12,protocol)!=null)addr=frames(test,protocol).find(x=>x.b[0]===65&&x.b[1]===12)?.id
       }
-      if(!addr)throw Error('ELM327 conectado, mas sem resposta OBD-II válida. Confira a ignição e o protocolo CAN.')
+      if(!addr)throw Error('ELM327 conectado, mas sem resposta OBD-II válida. Confira a ignição e o protocolo.')
       if(current!==s)return
-      status('Conectado · '+type,'Veículo conectado','CAN '+(protocol==='7'?'29':'11')+' bits · 500 kbit/s · ECU '+addr)
+      s.protocolName=protocols[protocol] || 'CAN'
+      log('Protocolo',s.protocolName)
+      status('Conectado · '+type,'Veículo conectado',s.protocolName+' · ECU '+addr)
     }else{
       status('Demonstração','Bancada virtual','Dados fictícios para explorar o painel e simular uma consulta de falhas.')
     }
@@ -114,7 +119,7 @@ async function tick(s){
       }else{
         for(const [,,cmd] of sensors){
           if(current!==s||s.scanning||s.paused||document.hidden)return
-          values.push(pid(await s.elm.ask(cmd),parseInt(cmd.slice(2),16)))
+          values.push(pid(await s.elm.ask(cmd),parseInt(cmd.slice(2),16),s.protocol))
         }
         const missing=values.every(v=>v==null)
         const fromElm=values[3]==null
@@ -143,30 +148,95 @@ async function tick(s){
 async function scan(s){
   const box=$('result')
   box.replaceChildren()
+  const mil=monitors(s.elm?await s.elm.ask('0101',7000):'18DAF11006410181000000',s.protocol)
+  if(current!==s)return
+  const line=(where,text)=>{
+    const p=document.createElement('p')
+    p.textContent=text
+    where.append(p)
+  }
+  if(!mil.length)line(box,'Estado da luz de injeção indisponível.')
+  for(const m of mil)line(box,(s.elm?'':'Exemplo · ')+m.id+' · Luz de injeção '+(m.mil?'solicitada':'não solicitada')+' · '+m.count+' código(s) informado(s)')
+  const meanings={
+    '03':'A central confirmou a falha. Ela pode já não estar ativa.',
+    '07':'A central detectou uma condição que ainda pode precisar de confirmação.',
+    '0A':'Pode persistir após o reparo até que o veículo confirme a correção.'
+  }
+  let anyStored=false
   for(const [mode,label] of modes){
     const raw=s.elm?await s.elm.ask(mode,7000):({'03':'18 DA F1 10 04 43 01 02 99','07':'18 DA F1 10 02 47 00','0A':'18 DA F1 10 02 4A 00'})[mode]
     if(current!==s)return
     if(!s.elm)log('Simulação '+mode,raw)
-    const list=faults(raw,parseInt(mode,16))
+    const list=faults(raw,parseInt(mode,16),s.protocol)
     const article=document.createElement('article')
     const title=document.createElement('strong')
     title.textContent=(s.elm?'':'Exemplo · ')+label
     article.append(title)
-    const add=text=>{const p=document.createElement('p');p.textContent=text;article.append(p)}
-    if(!list.length)add('Leitura indisponível ou resposta incompleta.')
+    const codesById=new Map()
     for(const {id,codes} of list){
-      if(!codes.length)add(id+' · Nenhum código retornado.')
-      for(const code of codes)add(code+' · '+id+' — '+(legend[code]||'Consulte a descrição do fabricante para este código.'))
+      if(!codesById.has(id))codesById.set(id,new Set())
+      for(const code of codes)codesById.get(id).add(code)
     }
-    if(list.length && list.every(x=>!x.codes.length))article.className='ok'
+    let incomplete=!list.length
+    if(!list.length)line(article,'Leitura indisponível ou resposta incompleta.')
+    if(mode==='03'){
+      for(const m of mil){
+        if(m.count>(codesById.get(m.id)?.size||0)){
+          incomplete=true
+          line(article,'Leitura parcial da ECU '+m.id+'. O total informado é maior que o recebido.')
+        }
+      }
+    }
+    if(list.some(x=>x.codes.length))line(article,meanings[mode])
+    for(const [id,codes] of codesById){
+      if(!codes.size && !incomplete)line(article,id+' · Nenhum código retornado.')
+      if(codes.size){
+        if(mode==='03')anyStored=true
+        line(article,'ECU '+id)
+        for(const code of codes)article.append(card(code))
+      }
+    }
+    if(!incomplete && list.every(x=>!x.codes.length))article.className='ok'
     box.append(article)
+  }
+  if(anyStored && (s.protocol===0 || s.protocol>=6)){
+    const readFreeze=async cmd=>{
+      const demo={'020200':'7E8 05 42 02 00 02 99','020C00':'7E8 05 42 0C 00 25 80','020D00':'7E8 04 42 0D 00 3C','020500':'7E8 04 42 05 00 7E'}
+      const raw=s.elm?await s.elm.ask(cmd,6500):demo[cmd].replace('7E8','18DAF110')
+      return frames(raw).filter(x=>x.b[0]===66 && x.b[1]===parseInt(cmd.slice(2,4),16) && x.b[2]===0)
+    }
+    const frozen=(await readFreeze('020200')).filter(x=>x.b.length>=5 && (x.b[3]||x.b[4]))
+    if(current!==s)return
+    if(!frozen.length)line(box,'Dados do instante da falha indisponíveis.')
+    else{
+      const samples=[]
+      for(const cmd of ['020C00','020D00','020500']){
+        samples.push(await readFreeze(cmd))
+        if(current!==s)return
+      }
+      for(const {id,b} of frozen){
+        const out=document.createElement('article')
+        const heading=document.createElement('strong')
+        heading.textContent=(s.elm?'':'Exemplo · ')+'Instante da falha '+dtc(b[3],b[4])+' · ECU '+id
+        out.append(heading)
+        const [rpm,speed,temp]=samples.map(arr=>arr.find(x=>x.id===id)?.b||[])
+        const vals=[]
+        if(rpm.length>=5)vals.push(Math.round((rpm[3]*256+rpm[4])/4)+' rpm')
+        if(speed.length>=4)vals.push(speed[3]+' km/h')
+        if(temp.length>=4)vals.push((temp[3]-40)+' °C de arrefecimento')
+        line(out,vals.join(' · ')||'Sem sensores disponíveis para este registro.')
+        box.append(out)
+      }
+    }
   }
   s.scanning=false
   $('scan').textContent='Verificar novamente'
+  lastReport=Array.from(box.querySelectorAll('p,strong,summary,b')).map(n=>n.textContent).join('\n')
 }
 $('scan').onclick=()=>{
   if(!current?.ready||current.scanning)return
   current.scanning=true
+  lastReport=''
   $('scan').disabled=true
   $('scan').textContent='Consultando…'
   tick(current)
@@ -184,7 +254,7 @@ $('stop').onclick=()=>end(current)
 $('help').onclick=()=>$('guide').showModal()
 $('save').onclick=()=>{
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([logs.join('\n')+'\n\n'+$('result').innerText],{type:'text/plain;charset=utf-8'}))
+  a.href=URL.createObjectURL(new Blob([logs.join('\n')+'\n\n'+lastReport],{type:'text/plain;charset=utf-8'}))
   a.download='compass-obd.txt'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),3000)
@@ -194,3 +264,16 @@ window.addEventListener('pagehide',()=>end(current))
 
 
 
+
+$('total').textContent=total.toLocaleString('pt-BR')
+$('lookup').onsubmit=e=>{
+  e.preventDefault()
+  const code=$('code').value.trim().toUpperCase()
+  const output=$('answer')
+  if(!/^[PCBU][0-3][0-9A-F]{3}$/.test(code)){
+    output.textContent='Use cinco caracteres, como P0299, U0100 ou P0A80.'
+    return
+  }
+  $('code').value=code
+  output.replaceChildren(card(code,true))
+}

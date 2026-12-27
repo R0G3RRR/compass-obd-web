@@ -87,3 +87,21 @@ output{font-size:1.65rem;margin:7px 0 0}
 }
 @media(max-width:339px){.hero{background-size:160px auto}.hero p{margin-top:22px}.meters article{padding:11px}.actions{grid-template-columns:1fr}.fields{grid-template-columns:1fr}}
 
+
+a{color:var(--green);text-underline-offset:3px}
+#lookup,.android{display:flex;align-items:center;gap:12px}
+#lookup input{border:1px solid #96aba6;border-radius:10px;min-width:0;flex:1;height:46px;font:inherit;padding:0 12px;text-transform:uppercase;color:inherit}
+#lookup button,.fault button{width:auto}
+#answer{margin-top:12px}
+.android{justify-content:space-between;flex-wrap:wrap}
+.android p,.panel .note{margin-bottom:0}
+.android a{font-weight:650}
+.panel .note{font-size:.82rem}
+.fault{background:#fff;color:#17363a;margin-top:10px;padding:0 14px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.fault b{display:block;font-size:.81rem;margin-top:10px}
+#result .fault p,.fault p{font-size:.91rem;color:var(--mute);margin:3px 0 10px}
+.fault button{font-size:.85rem;min-height:40px}
+
+.appLink{font-size:.85rem;font-weight:650;text-decoration:none}
+@media(max-width:390px){.quiet span{display:none}header .row{gap:6px}.brand{gap:4px}.brand small{padding:4px}}
+@media(max-width:335px){.brand small{display:none}}
