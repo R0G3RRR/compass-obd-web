@@ -1,35 +1,24 @@
-# Compass OBD Web
+# Compass OBD Web · Jeep Compass
 
-[Abra o protótipo no Chrome](https://r0g3rrr.github.io/compass-obd-web/)
+[Abrir o protótipo](https://r0g3rrr.github.io/compass-obd-web/) · [Aplicativo para Android](https://github.com/R0G3RRR/compass-obd)
 
-Projeto independente do aplicativo Android. Diagnóstico OBD-II somente para leitura via Web Serial, com interface em português e demonstração local.
+Esta etapa é dedicada ao Jeep Compass. A referência é o Compass MP 2.0 Multijet diesel 2018, com ELM327 e CAN de 29 bits a 500 kbit/s. A página não identifica automaticamente o modelo. A conexão física com o navegador precisa de validação em cada versão.
 
-## Teste no veículo
+## Uso
 
-1. Estacione, acione o freio de estacionamento e conecte o ELM327. Ligue a ignição e feche os demais aplicativos OBD.
-2. Para Bluetooth clássico (SPP), pareie o adaptador no Android. Use Chrome atualizado, com suporte a RFCOMM no Android desde a [versão 138](https://developer.chrome.com/release-notes/138). Para USB serial, prefira Chrome no computador e confira a velocidade em **Configurar conexão**. O suporte USB no Android depende do aparelho e do conversor.
-3. Escolha Bluetooth ou USB e autorize somente a porta do ELM327. O seletor do navegador pode listar os dois tipos de dispositivo. O padrão é a seleção automática pelo adaptador. Se necessário, selecione manualmente o protocolo, como CAN de 29 bits a 500 kbit/s para o Compass MP 2018 diesel.
-4. Confira rotação, velocidade, temperatura do líquido de arrefecimento e tensão. Use **Verificar falhas** para consultar DTCs de emissões. Para guardar as últimas 100 consultas, abra **Registro de comunicação** e baixe o relatório antes de sair da página.
-5. Desconecte ao terminar. Não manuseie o celular ao dirigir.
+1. Estacione, acione o freio de estacionamento e ligue a ignição. Feche os outros aplicativos OBD.
+2. Pareie o ELM327 Bluetooth clássico no Android e use o Chrome atualizado. Para USB serial, prefira Chrome no computador e ajuste a velocidade em **Configurar Jeep Compass**.
+3. Escolha Bluetooth ou USB e autorize apenas a porta do adaptador. O padrão é CAN de 29 bits. A opção de 11 bits é manual e depende da versão.
+4. Toque em **Verificar falhas**. Abra o código para ver os detalhes disponíveis. A demonstração usa dados fictícios.
+5. Se desejar, baixe o relatório local antes de sair e revise os dados antes de compartilhar. Desconecte ao terminar. Não manuseie o celular ao dirigir.
 
-## Limites e privacidade
+## Escopo
 
-- A demonstração usa respostas fictícias. Adaptadores BLE, Wi-Fi, protocolos antigos e módulos proprietários não são suportados nesta versão.
-- As leituras seguem os modos 01, 02 (registro da falha em CAN), 03, 07 e 0A. Cobertura e velocidade dependem do veículo. Códigos sem descrição local exigem consulta ao fabricante. Um código isolado não confirma defeito de uma peça.
-- Não apaga falhas, não faz resets e não executa testes de atuadores. A lista de consultas permitidas fica em obd.mjs.
-- A página processa os dados localmente, sem conta, IA ou envio de telemetria. GitHub Pages serve os arquivos estáticos. Revise o registro antes de compartilhar.
-
-## Compatibilidade e guia de falhas
-
-- CAN ISO 15765-4 de 11 e 29 bits a 250 ou 500 kbit/s. Suporte experimental a ISO 9141-2, ISO 14230-4 KWP2000 e SAE J1850 PWM/VPW. Os testes são simulados. A cobertura de cada veículo e do ELM327 depende do hardware e da implementação.
-- A consulta manual aceita P, B, C e U. Isso não implica que seja possível interrogar ABS, carroceria ou airbag pelo diagnóstico de emissões. Os dados congelados ficam associados ao código e à ECU informados no quadro 0.
-- O catálogo contém descrições técnicas em inglês e orientações adicionais em português para falhas comuns. As definições de fabricante requerem documentação própria.
-- Code data from OBD Codes List, https://obdcodeslist.com/code-data.html
-- Fonte com [licença de reutilização e atribuição](https://github.com/tekseport/obd2-codes/tree/ddadc77e443ebd39182d3a89e8ed5ccd3b6f59b4). Foram excluídas faixas de fabricante e entradas reservadas. A base não substitui a referência técnica do veículo.
-- [Aplicativo Compass OBD para Android](https://github.com/R0G3RRR/compass-obd).
+- Leituras OBD-II de emissões, códigos registrados, pendentes e permanentes, luz de injeção e condições no instante da falha quando disponíveis.
+- O guia local em português contém orientações para códigos selecionados. A consulta manual inclui referências de carroceria. O site não faz varredura de todos os módulos. Confirme a definição e o subtipo de cada código para o ano, motor e central do Compass.
+- Sem envio dos dados do veículo, cadastro, banco compartilhado, inteligência artificial, limpeza de falhas ou acionamentos.
+- As versões anteriores à 0.3 usavam também um catálogo externo. A atribuição da versão antiga está no [histórico](https://github.com/R0G3RRR/compass-obd-web/blob/4055808/README.md).
 
 ## Desenvolvimento
 
-Use Node.js 20 ou superior para rodar `node --test test.mjs`. Para servir localmente, execute `python -m http.server 8080 --bind 127.0.0.1` e abra http://localhost:8080. Em outros dispositivos use HTTPS.
-
-Referência técnica do navegador — [Web Serial](https://developer.chrome.com/docs/capabilities/serial/).
+Execute `node --test test.mjs` com Node.js 20 ou superior. Para servir localmente, use `python -m http.server 8080 --bind 127.0.0.1` e abra http://localhost:8080. Em outros dispositivos use HTTPS.

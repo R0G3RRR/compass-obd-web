@@ -1,5 +1,5 @@
-import {card,total} from './guide.mjs?v=2'
-import {Elm,frames,pid,faults,protocols,detectProtocol,monitors,dtc} from './obd.mjs?v=2'
+import {card,total} from './guide.mjs?v=3'
+import {Elm,frames,pid,faults,protocols,monitors,dtc} from './obd.mjs?v=3'
 const $=id=>document.getElementById(id)
 const sensors=[
  ['Rotação','rpm','010C','M3 18a10 10 0 1 1 18 0M12 14l5-6M6 12h1m5-7v2m5 5h1'],
@@ -12,11 +12,22 @@ const logs=[]
 let lastReport=''
 let current,number=0
 function log(cmd,text){
+  if(text)text=text.split(/\r?\n|\r/).map(line=>{
+    const value=line.trim().replace(/SEARCHING\.*/i,'Procurando sinal…')
+    if(!value || value===cmd || /^(?:[A-F0-9 ]+|ELM\s?327 v?[0-9.]+|[0-9.]+V)$/i.test(value))return value
+    return ({'NO DATA':'Sem dados','OK':'Confirmado','CAN ERROR':'Erro na rede CAN','UNABLE TO CONNECT':'Não foi possível conectar','STOPPED':'Interrompido','BUS INIT: ERROR':'Falha ao iniciar a comunicação','BUFFER FULL':'Memória do adaptador cheia','?':'Comando não reconhecido'})[value.toUpperCase()]||'Resposta não reconhecida'
+  }).join('\n')
   logs.push(cmd+' → '+(text||'sem resposta'))
   if(logs.length>100)logs.shift()
   $('log').textContent=logs.join('\n')
   $('log').scrollTop=$('log').scrollHeight
   $('save').disabled=false
+}
+function message(error){
+  if(!error)return ''
+  if(error.name==='SecurityError'||error.name==='NotAllowedError')return 'O navegador não autorizou o acesso à porta serial.'
+  if(error.name==='Error' && /^(Sem resposta para|Adaptador não|A porta|O adaptador|ELM327 conectado|O veículo|A conexão|Desconectado|Consulta indisponível)/.test(error.message))return error.message
+  return 'Não foi possível manter a conexão. Confira a porta, o adaptador e as permissões do navegador.'
 }
 function alertText(text=''){$('alert').hidden=!text;$('alert').textContent=text}
 function status(state,title,hint){
@@ -43,7 +54,7 @@ async function end(s,error){
   $('time').textContent='Aguardando leitura'
   paint()
   status(...initial)
-  alertText(error?.message)
+  alertText(typeof error==='string'?error:message(error))
   await s.elm?.close()
   lock(false)
 }
@@ -61,7 +72,7 @@ async function connect(type){
   $('result').replaceChildren()
   lastReport=''
   logs.length=0
-  log('Sessão',type+' · '+new Date().toLocaleString('pt-BR'))
+  log('Jeep Compass', (type==='Demo'?'Demonstração':type)+' · '+new Date().toLocaleString('pt-BR'))
   try{
     if(type!=='Demo'){
       const port=await navigator.serial.requestPort()
@@ -75,13 +86,12 @@ async function connect(type){
       await elm.open(bt?38400:Number($('rate').value))
       const id=await elm.ask('ATI')
       if(!/ELM327|ELM 327|OBDII|OBDLink|STN\d/i.test(id))throw Error('Adaptador não reconhecido. Confira a porta e a velocidade USB.')
-      const chosen=Number($('protocol').value)
-      for(const cmd of ['ATD','ATE0','ATL0','ATH1','ATM0','ATTP'+chosen,'ATCAF1','ATCFC1']){
+      const protocol=s.protocol=Number($('protocol').value)
+      for(const cmd of ['ATD','ATE0','ATL0','ATH1','ATM0','ATTP'+protocol,'ATCAF1','ATCFC1']){
         const response=await elm.ask(cmd)
         if(!/\bOK\b/i.test(response) && !['ATM0','ATCAF1','ATCFC1'].includes(cmd))throw Error('O adaptador recusou '+cmd+'. Veja o registro de comunicação.')
       }
-      const first=await elm.ask('0100',chosen?12000:45000)
-      const protocol=s.protocol=chosen||detectProtocol(await elm.ask('ATDPN'),first)
+      const first=await elm.ask('0100',12000)
       let addr=pid(first,0,protocol)
       if(!addr){
         const test=await elm.ask('010C',10000)
@@ -89,7 +99,7 @@ async function connect(type){
       }
       if(!addr)throw Error('ELM327 conectado, mas sem resposta OBD-II válida. Confira a ignição e o protocolo.')
       if(current!==s)return
-      s.protocolName=protocols[protocol] || 'CAN'
+      s.protocolName=protocols[protocol]
       log('Protocolo',s.protocolName)
       status('Conectado · '+type,'Veículo conectado',s.protocolName+' · ECU '+addr)
     }else{
@@ -101,8 +111,8 @@ async function connect(type){
     s.ready=true
     tick(s)
   }catch(e){
-    const msg=e.name==='NotFoundError'?'Seleção cancelada. Se o ELM não apareceu, confira o pareamento ou use USB no computador.':e.name==='NetworkError'?'Porta indisponível. Feche outros apps OBD e reconecte.':e.message
-    await end(s,Error(msg))
+    const msg=e.name==='NotFoundError'?'Seleção cancelada. Se o ELM não apareceu, confira o pareamento ou use USB no computador.':e.name==='NetworkError'?'Porta indisponível. Feche outros aplicativos OBD e reconecte.':message(e)
+    await end(s,msg)
   }
 }
 async function tick(s){
@@ -199,7 +209,7 @@ async function scan(s){
     if(!incomplete && list.every(x=>!x.codes.length))article.className='ok'
     box.append(article)
   }
-  if(anyStored && (s.protocol===0 || s.protocol>=6)){
+  if(anyStored){
     const readFreeze=async cmd=>{
       const demo={'020200':'7E8 05 42 02 00 02 99','020C00':'7E8 05 42 0C 00 25 80','020D00':'7E8 04 42 0D 00 3C','020500':'7E8 04 42 05 00 7E'}
       const raw=s.elm?await s.elm.ask(cmd,6500):demo[cmd].replace('7E8','18DAF110')

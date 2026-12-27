@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#102f32">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self';connect-src 'none';object-src 'none';base-uri 'none';form-action 'none'">
-<title>Compass OBD • Diagnóstico web</title>
-<link rel="stylesheet" href="style.css?v=2">
-<script type="module" src="app.mjs?v=2"></script>
+<title>Compass OBD • Diagnóstico do Jeep Compass</title>
+<link rel="stylesheet" href="style.css?v=3">
+<script type="module" src="app.mjs?v=3"></script>
 </head>
 <body>
 <header><div class="wrap row"><a href="./" class="brand"><svg viewBox="0 0 40 40" width="37" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#0b6861"/><path d="M12 29 17 16 28 10 23 24Z" fill="white"/><path d="M12 29 17 16 23 24Z" fill="#74debe"/></svg>Compass OBD<small>WEB</small></a>
@@ -17,7 +17,7 @@
 <div class="intro">
 <div class="badge" id="status" role="status">Desconectado</div>
 <h1 id="title">Conecte seu ELM327</h1>
-<p id="hint">Com o veículo estacionado, ligue a ignição e escolha como conectar o adaptador.</p>
+<p id="hint">Com o Jeep Compass estacionado, ligue a ignição e escolha a conexão.</p>
 </div>
 <div class="actions" id="choices">
 <button class="primary" id="bt"><svg viewBox="0 0 24 24"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>Bluetooth</button>
@@ -27,57 +27,47 @@
 <div id="session" class="actions" hidden><button id="stop">Desconectar</button><button id="pause" class="link">Pausar leituras</button></div>
 </section>
 <div id="alert" role="alert" hidden></div>
-<details id="settings"><summary>Configurar conexão</summary>
+<details id="settings"><summary>Configurar Jeep Compass</summary>
 <div class="fields">
 <label>Protocolo OBD-II<select id="protocol">
-<option value="0">Automático • multimarcas</option>
-<option value="7">CAN 29 bits • 500 (Compass)</option>
-<option value="6">CAN 11 bits • 500 kbit/s</option>
-<option value="8">CAN 11 bits • 250 kbit/s</option>
-<option value="9">CAN 29 bits • 250 kbit/s</option>
-<option value="3">ISO 9141-2</option>
-<option value="4">KWP2000 • lento</option>
-<option value="5">KWP2000 • rápido</option>
-<option value="1">J1850 PWM</option>
-<option value="2">J1850 VPW</option></select></label>
+<option value="7">CAN 29 bits • 500 kbit/s</option>
+<option value="6">CAN 11 bits • 500 kbit/s</option></select></label>
 <label>Velocidade USB<select id="rate"><option>38400</option><option>115200</option><option>9600</option><option>57600</option><option>230400</option></select></label>
-</div><p>Use apenas com adaptadores ELM327. O Bluetooth usa o perfil serial clássico (SPP). Para USB, use uma porta serial reconhecida pelo Chrome.</p></details>
+</div><p>O padrão é o do Compass 2.0 Multijet diesel 2018. Use a alternativa de 11 bits apenas se indicada para sua versão. O Bluetooth usa o perfil serial clássico (SPP). Para USB, use uma porta serial reconhecida pelo Chrome.</p></details>
 <div class="row"><h2>Dados ao vivo</h2><small id="time">Aguardando leitura</small></div>
 <section class="meters" id="meters" aria-label="Sensores"></section>
 <section class="panel">
-<div class="row"><h2>Diagnóstico de falhas</h2><span class="tag">OBD-II</span></div>
-<p>Leia os códigos de emissões e toque em cada falha para entender o que verificar. A consulta não inclui uma varredura de ABS e airbag.</p>
+<div class="row"><h2>Falhas do Compass</h2><span class="tag">OBD-II</span></div>
+<p>Leia os códigos de emissões e toque em cada falha para entender o que verificar. A consulta não inclui os módulos de freios ABS e bolsas de segurança.</p>
 <button class="solid" id="scan" disabled>Verificar falhas</button>
 <div id="result" aria-live="polite"></div>
 </section>
 <section class="panel">
 <div class="row"><h2>Consultar código</h2><span class="tag">DTC</span></div>
-<p>Pesquise sem conectar o carro. A base local inclui <span id="total"></span> descrições técnicas em inglês e guias em português para falhas comuns.</p>
+<p>Consulte o código do seu Compass mesmo sem conectar o carro. Há orientações em português para <span id="total"></span> códigos. A aplicação varia conforme o motor e o ano.</p>
 <form id="lookup"><input id="code" name="code" aria-label="Código da falha" placeholder="Ex. P0299" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" required><button class="solid">Consultar</button></form>
 <div id="answer" aria-live="polite"></div>
 <p class="note">O código orienta o diagnóstico. Confirme a causa no veículo antes de trocar peças.</p>
 </section>
-<details class="panel"><summary>Compatibilidade por veículo</summary>
-<p>O site usa o diagnóstico de emissões OBD-II. A compatibilidade depende do ano, do motor, do mercado, das centrais e do adaptador.</p>
-<p><b>No Brasil</b> · Comece pelos leves a gasolina, etanol e flex a partir de 2011, quando o OBDBr-2 passou a abranger a categoria. Exemplos para testar incluem Onix, HB20, Gol, Corolla, Civic, Argo, Compass e Renegade. A lista não representa testes físicos.</p>
-<p><b>Diesel e híbridos</b> · A leitura depende do suporte a OBD-II na versão. Diagnóstico de bateria de tração, veículos elétricos, caminhões J1939 e funções exclusivas da montadora ficam fora do escopo.</p>
-<p><b>Conexão</b> · O modo automático depende do ELM327. Se não funcionar, selecione o protocolo correto. Alguns adaptadores não possuem os circuitos para K-Line ou J1850.</p>
-<a href="https://conama.mma.gov.br/?id=447&amp;option=com_sisconama&amp;task=arquivo.download" target="_blank" rel="noopener noreferrer">Resolução CONAMA 354/2004 ↗</a>
+<details class="panel"><summary>Compatibilidade com o Jeep Compass</summary>
+<p><b>Referência de desenvolvimento</b> · Compass MP 2.0 Multijet diesel 2018, com ELM327 Bluetooth clássico e CAN de 29 bits a 500 kbit/s.</p>
+<p><b>Outras versões do Compass</b> · A leitura OBD-II depende do ano, do motor e da central. A página não confirma o modelo automaticamente. A comunicação no carro ainda requer validação.</p>
+<p>Este protótipo consulta dados de emissões e sensores disponíveis. Não apaga falhas nem executa ajustes. Para outros recursos, consulte o aplicativo Android.</p>
 </details>
 <details class="panel"><summary>Registro de comunicação</summary><p>Últimas consultas desta sessão. Confira as respostas antes de compartilhar.</p><pre id="log">Nenhuma consulta.</pre><button id="save" disabled>Baixar relatório</button></details>
 <section class="panel android">
 <div><h2>Compass OBD para Android</h2><p>Veja os recursos do aplicativo, os perfis de veículos e as versões disponíveis.</p></div>
-<a href="https://github.com/R0G3RRR/compass-obd" target="_blank" rel="noopener noreferrer">Ver app no GitHub ↗</a></section>
-<footer>Base técnica · <a href="https://obdcodeslist.com/code-data.html" target="_blank" rel="noopener noreferrer">OBD Codes List</a><br>Somente leitura · Dados processados neste navegador<br>Compass OBD Web · Protótipo 0.2</footer>
+<a href="https://github.com/R0G3RRR/compass-obd" target="_blank" rel="noopener noreferrer">Ver aplicativo no GitHub ↗</a></section>
+<footer>Jeep Compass · Diagnóstico de emissões<br>Somente leitura · Dados processados neste navegador<br>Compass OBD Web · Protótipo 0.3</footer>
 </main>
 <dialog id="guide"><form method="dialog"><div class="row"><h2>Como conectar</h2><button aria-label="Fechar">✕</button></div>
 <p>Estacione, acione o freio de estacionamento e ligue a ignição. Não use a página enquanto dirige.</p>
 <h3>Bluetooth clássico</h3>
-<p>Pareie o ELM327 nas configurações do Android. Feche o Compass OBD e outros apps que usam o adaptador. Abra esta página no Chrome atualizado, toque em Bluetooth e escolha OBDII ou o nome do seu ELM327.</p>
+<p>Pareie o ELM327 nas configurações do Android. Feche o Compass OBD e outros aplicativos que usam o adaptador. Abra esta página no Chrome atualizado, toque em Bluetooth e escolha OBDII ou o nome do seu ELM327.</p>
 <h3>USB serial</h3>
-<p>Prefira o Chrome no computador. Conecte o cabo de dados, confira a velocidade em Configurar conexão e escolha a porta do adaptador. No Android, o suporte varia conforme o aparelho e o conversor USB.</p>
+<p>Prefira o Chrome no computador. Conecte o cabo de dados, confira a velocidade em Configurar Jeep Compass e escolha a porta do adaptador. No Android, o suporte varia conforme o aparelho e o conversor USB.</p>
 <h3>Sem resposta?</h3>
-<p>Confira a ignição e o protocolo. O modo automático pode demorar até 45 segundos. Para o Compass 2018 diesel, experimente CAN 29 bits a 500 kbit/s. Se a conexão falhar, confira o registro e reconecte. A demonstração usa dados fictícios.</p>
+<p>Confira a ignição e o protocolo. Para o Compass 2018 diesel, experimente CAN 29 bits a 500 kbit/s. Se a conexão falhar, confira o registro e reconecte. A demonstração usa dados fictícios.</p>
 <p>Os códigos orientam a investigação. Esta consulta não cobre todos os módulos do carro.</p>
 <button class="solid">Entendi</button></form></dialog>
 </body></html>

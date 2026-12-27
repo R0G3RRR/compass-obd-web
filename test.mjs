@@ -29,27 +29,24 @@ test('sem gravação, limpeza, sessão estendida ou terminal',()=>{
  for(const cmd of ['04','14FFFFFF','1003','ATZ','ATI\r04','2F556901'])assert.throws(()=>elm.ask(cmd))
 })
 
-import {detectProtocol,monitors} from './obd.mjs'
+import {monitors} from './obd.mjs'
 import {lookup,total} from './guide.mjs'
-test('ISO 9141 e KWP, dados e código sem contador CAN',()=>{
- const legacy=str=>str+' '+(str.split(' ').reduce((n,c)=>n+parseInt(c,16),0)&255).toString(16).padStart(2,'0')
- assert.equal(pid(legacy('48 6B 10 41 0C 0C 80'),12,3),800)
- assert.equal(pid(legacy('84 F1 10 41 0C 0C 80'),12,5),800)
- assert.equal(pid('48 6B 10 41 0C 0C 80 FF',12,3),null)
- for(const [proto,header] of [[1,'41 6B'],[2,'48 6B'],[3,'48 6B'],[4,'87 F1'],[5,'87 F1']])
-   assert.deepEqual(faults(legacy(header+' 10 43 02 99 03 01 00 00'),3,proto)[0].codes,['P0299','P0301'])
+test('Perfil do Compass limita os protocolos e separa endereços CAN',()=>{
+ assert.deepEqual([...allowed].filter(x=>x.startsWith('ATTP')).sort(),['ATTP6','ATTP7'])
+ assert.equal(pid('7E8 04 41 0C 0C 80',12,7),null)
+ assert.equal(pid('18DAF11004410C0C80',12,7),800)
+ assert.equal(pid('18DAF11004410C0C80',12,6),null)
+ assert.deepEqual(monitors('7E8 06 41 01 82 00 00 00',6),[{id:'7E8',mil:true,count:2}])
 })
-test('Detecção e estado da luz de injeção',()=>{
- assert.equal(detectProtocol('A7',''),7)
- assert.equal(detectProtocol('6',''),6)
- assert.throws(()=>detectProtocol('?','NO DATA'))
- assert.deepEqual(monitors('7E8 06 41 01 82 00 00 00'),[{id:'7E8',mil:true,count:2}])
-})
-test('Base local e limites das definições de fabricante',()=>{
- assert.ok(total>9000)
+test('Guia do Compass em português e tratamento de código desconhecido',()=>{
+ assert.ok(total>=100)
  assert.match(lookup('P0299').title,/turbo/)
  assert.match(lookup('P0304').title,/cilindro 4/)
  assert.match(lookup('P1001').title,/montadora/)
  assert.equal(lookup('P1001').description,null)
- assert.match(lookup('P0A80').description,/Hybrid/)
+ assert.match(lookup('P0A80').title,/Bateria/)
+ assert.match(lookup('B161A').title,/Iluminação/)
+ assert.match(lookup('P0087').description,/abaixo/)
+ assert.match(lookup('P0088').description,/acima/)
+ assert.match(lookup('P9999').check,/Jeep/)
 })
