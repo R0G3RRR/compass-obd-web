@@ -38,6 +38,17 @@ add('P0500 P0501 P0502 P0503','Sinal de velocidade','A velocidade enviada à cen
 add('P0351 P0352 P0353 P0354','Circuito de bobina de ignição','A central registrou uma anomalia elétrica na ignição.','Bobina, alimentação, terminais, chicote ou estágio de comando.','Verifique no esquema do veículo a correspondência da letra da bobina com os cilindros.')
 add('B161A B1626 B162A B162E','Iluminação externa do Compass','No guia do Compass MP, esses códigos estão associados ao circuito das luzes externas.','Lâmpada, mau contato no soquete ou corrente diferente da prevista.','Confirme a função da saída pela identificação da central de carroceria e pelo ano do Compass. Esta é uma referência para consulta manual.')
 add('B1012 B11C0','Carroceria e alarme do Compass','O guia do Compass MP relaciona esses registros ao alarme ou a um circuito auxiliar da carroceria.','Conectores, sirene ou configuração de acessórios.','Confirme o módulo e o subtipo de falha com um diagnóstico específico da Jeep.')
+add('U110D','Comunicação com a sirene do alarme (BCM)','A central da carroceria (BCM) perdeu comunicação com a sirene eletrônica do alarme antifurto.','Bateria interna da sirene descarregada, oxidação no conector, fusível ou queda de tensão da bateria 12 V.','Verifique a bateria principal, o fusível e o conector da sirene. Não impede rodar com o carro.')
+add('B259A','Módulo de Rádio-Frequência (RFH — Chave / TPMS)','O módulo RFH (chave presencial Keyless e sensores de pressão dos pneus TPMS) registrou falha interna ou de componente ligado a ele.','Sensor TPMS com bateria fraca/danificado, queda de tensão 12 V ou falha eletrônica interna do módulo RFH.','Confira a bateria 12 V, a pilha da chave presencial e a leitura dos 4 sensores TPMS no painel.')
+const ftbMap={
+ '00':'Falha geral sem subtipo elétrico específico','11':'Curto-circuito para o terra (negativo)',
+ '12':'Curto-circuito para o positivo (+12 V)','13':'Circuito aberto (conector solto ou fio partido)',
+ '14':'Curto ao terra ou circuito aberto','15':'Curto ao positivo ou circuito aberto',
+ '16':'Tensão abaixo do mínimo','17':'Tensão acima do máximo','19':'Corrente acima do limite',
+ '29':'Sinal inválido ou incoerente','2F':'Sinal intermitente (mau contato)',
+ '49':'Falha eletrônica interna do componente','86':'Sinal inválido na rede CAN',
+ '87':'Mensagem ausente na rede CAN'
+}
 const detail={
  P0087:'Pressão de combustível abaixo do previsto', P0088:'Pressão de combustível acima do previsto', P0191:'Sensor de pressão de combustível fora da faixa',
  P0401:'Fluxo insuficiente', P0402:'Fluxo excessivo', P0562:'Tensão baixa', P0563:'Tensão alta',
@@ -63,29 +74,34 @@ for(let i=0;i<4;i++){
 const systems={P:'Motor e transmissão',C:'Chassi',B:'Carroceria',U:'Comunicação'}
 export const total=Object.keys(entries).length
 export function lookup(code){
-  const system=systems[code[0]]
-  const specific=/^(P1|P3[0-3]|[BCU][12])/.test(code)
+  const [base,ftb]=code.toUpperCase().split('-')
+  const system=systems[base[0]]
+  const specific=/^(P1|P3[0-3]|[BCU][12])/.test(base)
   const title=specific?'Definição da montadora':'Sem definição confirmada'
   const check='Confirme o código com a documentação técnica da Jeep para o ano, a motorização e a central do seu Compass.'
-  return {system,description:detail[code]||null,title,check,...entries[code]}
+  const ftbNote=ftb&&ftbMap[ftb]?ftb+' · '+ftbMap[ftb]:null
+  return {system,description:detail[base]||null,ftbNote,title,check,...entries[base]}
 }
 function element(tag,text){
   const node=document.createElement(tag)
   node.textContent=text
   return node
 }
-export function card(code,open=false){
+export function card(code,open=false,extra={}){
   const data=lookup(code)
   const box=document.createElement('details')
-  box.className='fault'
+  box.className='fault'+(extra.critical?' critical':'')
   box.open=open
-  box.append(element('summary',code+' · '+data.title))
+  const flags=extra.flags?.length?' ['+extra.flags.join(' · ')+']':''
+  box.append(element('summary',code+' · '+data.title+flags))
   const field=(label,value)=>{
     if(value)box.append(element('b',label),element('p',value))
   }
+  field('Módulo',extra.module)
   field('Sistema',data.system)
   field('O que significa',data.meaning)
   field('Detalhe do código',data.description)
+  field('Subtipo elétrico (FTB)',data.ftbNote)
   field('Possíveis causas',data.causes)
   field('O que verificar',data.check)
   const copy=element('button','Copiar código')
